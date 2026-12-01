@@ -12,7 +12,7 @@ This README is written so that a coding agent (or a human) can set up, build, de
 ```
 
 - The watch never holds Claude credentials. It only knows the relay URL and a relay key.
-- The relay logs in to Claude once (OAuth, in its web admin page), polls usage on a schedule, refreshes its own token, and serves a tiny JSON to the watch.
+- The relay logs in to Claude once (OAuth, in its web admin page), refreshes its own token, and serves a tiny JSON to the watch. When the watch asks and the cached data is older than `USAGE_MAX_AGE` (60 s), the relay fetches fresh numbers first, so the watch always gets near-real-time data. A scheduled poll (default every 15 min) keeps the admin page current.
 - The usage endpoint (`GET https://api.anthropic.com/api/oauth/usage`) is the one Claude Code uses for `/usage`. It is **not a documented public API** and may change or stop working without notice.
 
 ---
@@ -87,6 +87,7 @@ Edit `relay/.env`:
 | `RELAY_PORT` | no | Host port. Default `8000`. |
 | `TZ` | no | Time zone for the admin page timestamps. Default `UTC`. |
 | `SESSION_DAYS` | no | How long an admin login lasts. Default `30`. |
+| `USAGE_MAX_AGE` | no | Seconds. When the watch requests data older than this, the relay fetches fresh data from Claude first. Also caps on-demand Claude calls at one per this many seconds. Default `60`. |
 | `LOG_LEVEL` | no | Default `INFO`. |
 
 Start it:
@@ -224,7 +225,9 @@ monkeydo watch/bin/ClaudeUsage.prg fr170
 5. On the watch: long-press UP → **Watch Face** → select **Sumbul Watch**.
 6. Keep the phone paired with Garmin Connect running. On iOS, allow Background App Refresh for Garmin Connect.
 
-The face first shows `WAITING FOR DATA`. Data arrives within 15 minutes (the background interval). Then the footer reads `UPDATED xM AGO`. Errors appear in the footer as `! ...`.
+The face first shows `WAITING FOR DATA`. Data arrives within 15 minutes (the background interval). Then the footer reads `UPDATED xM AGO`: the age of the numbers when the watch last fetched them plus the time since. Errors appear in the footer as `! ...`.
+
+Timing notes: Connect IQ runs background events roughly, not exactly. A 15-minute interval often fires after 15–20 minutes, and runs are delayed while the watch is connected by USB or the phone is unreachable. The watch's own interval is `REFRESH_SECONDS` in `watch/source/ClaudeUsageApp.mc` (minimum 5 minutes, which costs more battery).
 
 ## 8. Operations
 
@@ -237,7 +240,7 @@ Run these in `relay/`:
 | Restart | `docker compose restart relay` |
 | Change PIN | edit `RELAY_PIN` in `.env`, then `docker compose up -d` (all admin sessions are invalidated) |
 | Rotate watch key | admin page → **Rotate key**, update `RELAY_KEY` in the root `.env`, rebuild (step 6.3), reinstall (step 7) |
-| Change poll interval | admin page → Settings (5–120 min). The watch's own background interval is `REFRESH_SECONDS` in `watch/source/ClaudeUsageApp.mc` (minimum 5 min) |
+| Change poll interval | admin page → Settings (5–120 min). This only affects the admin page and the cache; watch requests trigger a fresh fetch anyway (see `USAGE_MAX_AGE`). The watch's own interval is `REFRESH_SECONDS` in `watch/source/ClaudeUsageApp.mc` (minimum 5 min) |
 | Back up state | `docker run --rm -v <volume>:/d -v "$PWD":/b alpine cp /d/state.json /b/state.backup.json` (find `<volume>` with `docker volume ls`, usually `relay_relay-data`) |
 | Disconnect Claude | admin page → **Disconnect Claude** (deletes the relay's tokens) |
 
@@ -285,6 +288,7 @@ Run these in `relay/`:
 - `updated`, `reset` and `now` are Unix epoch seconds. `pct` is an integer from 0 to 100.
 - `weekly_opus` and `weekly_sonnet` are included only when the plan has those caps.
 - `"stale": true` is present when the latest poll failed and the data is the last good snapshot.
+- If the cached snapshot is older than `USAGE_MAX_AGE`, the request waits for a fresh fetch (usually under 1 s). Concurrent requests share one fetch. After a failed attempt, the relay doesn't retry until `USAGE_MAX_AGE` has passed.
 - When the relay isn't ready: `{"ok": false, "err": "login" | "pending"}`.
 
 ### Claude endpoints used by the relay

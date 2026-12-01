@@ -12,7 +12,7 @@ relay/  FastAPI service (Docker): holds the Claude OAuth token, polls usage, ser
 README.md full setup/build/deploy guide written for coding agents — keep it in sync with code changes
 ```
 
-Data flow: relay polls `GET https://api.anthropic.com/api/oauth/usage` (undocumented Claude Code endpoint, needs an OAuth token with `user:profile` scope) every `poll_minutes`, normalizes it to `{ok, updated, session:{pct,reset}, weekly:{pct,reset}}` (epoch seconds), and caches it. The watch calls `<relayUrl>/api/usage` with header `X-Relay-Key` through the phone (Garmin Connect). The watch never holds Claude credentials.
+Data flow: relay fetches `GET https://api.anthropic.com/api/oauth/usage` (undocumented Claude Code endpoint, needs an OAuth token with `user:profile` scope) on watch requests when the cache is older than `USAGE_MAX_AGE` (60 s, one shared fetch, failures not retried within that window) and on a `poll_minutes` schedule, normalizes it to `{ok, updated, session:{pct,reset}, weekly:{pct,reset}}` (epoch seconds), and caches it. The watch calls `<relayUrl>/api/usage` with header `X-Relay-Key` through the phone (Garmin Connect). The watch never holds Claude credentials.
 
 Why a relay: a `claude setup-token` token lacks `user:profile` (403), and Claude Code's own token can't be shared because refresh tokens rotate. The relay does its own PKCE login (Claude Code's client ID, manual code-paste redirect); constants are in `relay/app/claude.py` and overridable via env.
 

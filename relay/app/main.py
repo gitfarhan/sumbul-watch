@@ -32,17 +32,47 @@ TEMPLATES = Path(__file__).parent / "templates"
 TEMPLATE = (TEMPLATES / "index.html").read_text()
 LOGIN_TEMPLATE = (TEMPLATES / "login.html").read_text()
 
+# When the watch asks and the cached data is older than this, fetch fresh data first.
+# This also caps on-demand Claude requests at one per USAGE_MAX_AGE seconds.
+USAGE_MAX_AGE = int(os.environ.get("USAGE_MAX_AGE", "60"))
+
 _poll_now = asyncio.Event()
 _refresh_lock = asyncio.Lock()
+_fetch_lock = asyncio.Lock()
+_last_attempt = 0.0
 
 
 # ---------- polling ----------
 
 async def poll_once() -> None:
+    async with _fetch_lock:
+        await _poll()
+
+
+async def refresh_if_stale() -> None:
+    """Fetch on demand when the cached snapshot is older than USAGE_MAX_AGE."""
+    snap = store.load().get("usage")
+    if snap and time.time() - snap.get("updated", 0) < USAGE_MAX_AGE:
+        return
+    if time.time() - _last_attempt < USAGE_MAX_AGE:
+        return  # tried recently (maybe failed): don't hammer Claude
+    async with _fetch_lock:
+        # Another request may have refreshed while we waited for the lock.
+        snap = store.load().get("usage")
+        if snap and time.time() - snap.get("updated", 0) < USAGE_MAX_AGE:
+            return
+        if time.time() - _last_attempt < USAGE_MAX_AGE:
+            return
+        await _poll()
+
+
+async def _poll() -> None:
+    global _last_attempt
     state = store.load()
     oauth = state.get("oauth")
     if not oauth:
         return
+    _last_attempt = time.time()  # only real attempts count toward the on-demand rate limit
     try:
         async with _refresh_lock:
             state = store.load()
@@ -110,6 +140,8 @@ def watch_key(request: Request) -> None:
 
 @app.get("/api/usage", dependencies=[Depends(watch_key)])
 async def api_usage() -> JSONResponse:
+    if store.load().get("oauth"):
+        await refresh_if_stale()
     state = store.load()
     if not state.get("oauth"):
         return JSONResponse({"ok": False, "err": "login"})
