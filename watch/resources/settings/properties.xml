@@ -1,4 +1,5 @@
 <properties>
     <property id="relayUrl" type="string"></property>
     <property id="relayKey" type="string"></property>
+    <property id="refreshMinutes" type="number">15</property>
 </properties>

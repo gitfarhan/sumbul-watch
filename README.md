@@ -12,7 +12,7 @@ This README is written so that a coding agent (or a human) can set up, build, de
 ```
 
 - The watch never holds Claude credentials. It only knows the relay URL and a relay key.
-- The relay logs in to Claude once (OAuth, in its web admin page), refreshes its own token, and serves a tiny JSON to the watch. When the watch asks and the cached data is older than `USAGE_MAX_AGE` (60 s), the relay fetches fresh numbers first, so the watch always gets near-real-time data. A scheduled poll (default every 15 min) keeps the admin page current.
+- The relay logs in to Claude once (OAuth, in its web admin page), refreshes its own token, and serves a tiny JSON to the watch. When the watch asks and the cached data is older than `USAGE_MAX_AGE` (60 s), the relay fetches fresh numbers first, so the watch always gets near-real-time data. A scheduled poll (`POLL_MINUTES` in `relay/.env`, default 15) keeps the admin page current.
 - The usage endpoint (`GET https://api.anthropic.com/api/oauth/usage`) is the one Claude Code uses for `/usage`. It is **not a documented public API** and may change or stop working without notice.
 
 ---
@@ -227,7 +227,7 @@ monkeydo watch/bin/ClaudeUsage.prg fr170
 
 The face first shows `WAITING FOR DATA`. Data arrives within 15 minutes (the background interval). Then the footer reads `UPDATED xM AGO`: the age of the numbers when the watch last fetched them plus the time since. Errors appear in the footer as `! ...`.
 
-Timing notes: Connect IQ runs background events roughly, not exactly. A 15-minute interval often fires after 15–20 minutes, and runs are delayed while the watch is connected by USB or the phone is unreachable. The watch's own interval is `REFRESH_SECONDS` in `watch/source/ClaudeUsageApp.mc` (minimum 5 minutes, which costs more battery).
+Timing notes: Connect IQ runs background events roughly, not exactly. A 15-minute interval often fires after 15–20 minutes, and runs are delayed while the watch is connected by USB or the phone is unreachable. The watch's own interval is `REFRESH_MINUTES` in the repo-root `.env`, baked in by `watch/tools/build_sideload.sh` (default 15, minimum 5, which costs more battery). Rebuild and re-copy the `.prg` after changing it.
 
 ## 8. Operations
 
@@ -240,7 +240,8 @@ Run these in `relay/`:
 | Restart | `docker compose restart relay` |
 | Change PIN | edit `RELAY_PIN` in `.env`, then `docker compose up -d` (all admin sessions are invalidated) |
 | Rotate watch key | admin page → **Rotate key**, update `RELAY_KEY` in the root `.env`, rebuild (step 6.3), reinstall (step 7) |
-| Change poll interval | admin page → Settings (5–120 min). This only affects the admin page and the cache; watch requests trigger a fresh fetch anyway (see `USAGE_MAX_AGE`). The watch's own interval is `REFRESH_SECONDS` in `watch/source/ClaudeUsageApp.mc` (minimum 5 min) |
+| Change poll interval | `POLL_MINUTES` in `relay/.env` (1–120), then `docker compose up -d`. This only affects the admin page and the cache; watch requests trigger a fresh fetch anyway (see `USAGE_MAX_AGE`). |
+| Change watch refresh interval | `REFRESH_MINUTES` in the repo-root `.env` (min 5), then rebuild with `watch/tools/build_sideload.sh` and re-copy the `.prg` |
 | Back up state | `docker run --rm -v <volume>:/d -v "$PWD":/b alpine cp /d/state.json /b/state.backup.json` (find `<volume>` with `docker volume ls`, usually `relay_relay-data`) |
 | Disconnect Claude | admin page → **Disconnect Claude** (deletes the relay's tokens) |
 
