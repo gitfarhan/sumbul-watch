@@ -1,0 +1,18 @@
+# Claude usage relay. Configure via .env (copy .env.example).
+# Exposed to the internet through a Cloudflare Tunnel (cloudflared) -> http://<host>:${RELAY_PORT}
+services:
+  relay:
+    build: .
+    image: sumbul-watch-relay:latest
+    container_name: sumbul-watch-relay
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - DATA_DIR=/data
+    volumes:
+      - relay-data:/data
+    ports:
+      - "${RELAY_BIND:-127.0.0.1}:${RELAY_PORT:-8000}:8000"
+
+volumes:
+  relay-data:

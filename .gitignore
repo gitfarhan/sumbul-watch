@@ -1,0 +1,10 @@
+watch/bin/
+relay/.venv/
+__pycache__/
+*.prg
+*.iq
+.env
+relay/data/
+state.json
+state.backup.json
+.DS_Store

@@ -1,0 +1,5 @@
+<strings>
+    <string id="AppName">Sumbul Watch</string>
+    <string id="RelayUrlTitle">Relay URL (https://...)</string>
+    <string id="RelayKeyTitle">Relay key</string>
+</strings>

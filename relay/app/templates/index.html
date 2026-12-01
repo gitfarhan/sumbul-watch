@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Usage Relay</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#f5f5f7; --card:#fff; --muted:#6e6e73; --accent:#c96442; --line:#e3e3e6; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#f2f2f2; --bg:#111; --card:#1c1c1e; --muted:#9a9aa0; --line:#2c2c2e; } }
+  body { font: 15px/1.5 -apple-system, system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 24px 16px; }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  header form { margin: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  button { font: inherit; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  a.btn { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; border-radius: 8px; padding: 8px 14px; }
+  ol { padding-left: 20px; } ol li { margin-bottom: 8px; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+  input[name=code] { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+  form { display: inline-block; margin: 4px 8px 4px 0; }
+  form.block { display: block; }
+  code { font-size: 13px; word-break: break-all; background: var(--bg); padding: 2px 6px; border-radius: 6px; }
+  .row { display: flex; justify-content: space-between; font-weight: 600; }
+  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+  .fill { height: 100%; background: #3a9a5b; }
+  .fill.mid { background: #d9a400; } .fill.hi { background: #d0453a; }
+  .muted { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
+  .ok { color: #3a9a5b; } .err { color: #d0453a; font-size: 13px; }
+  dl { margin: 0; } dt { color: var(--muted); font-size: 13px; } dd { margin: 0 0 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Claude Usage Relay</h1><form method="post" action="/lock"><button class="secondary">Lock</button></form></header>
+
+  <section>
+    <h2>Claude account</h2>
+    {{login}}
+  </section>
+
+  <section>
+    <h2>Usage</h2>
+    {{usage}}
+    <form method="post" action="/refresh"><button class="secondary">Fetch now</button></form>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <form method="post" action="/settings" class="block">
+      Fetch every <input type="number" name="poll_minutes" min="5" max="120" value="{{poll}}" style="width:70px"> minutes
+      <button>Save</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>For the Garmin watch</h2>
+    <p class="muted">Enter these two values in the app settings in Garmin Connect on your phone.</p>
+    <dl>
+      <dt>Relay URL</dt><dd><code>{{relay_url}}</code></dd>
+      <dt>Relay key</dt><dd><code>{{relay_key}}</code></dd>
+    </dl>
+    <form method="post" action="/rotate-key"><button class="secondary">Rotate key</button></form>
+  </section>
+</main>
+</body>
+</html>

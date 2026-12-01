@@ -1,0 +1,5 @@
+<fonts>
+    <!-- JetBrains Mono (SIL OFL 1.1), rasterized 1-bit by tools/make_font.py -->
+    <font id="MonoS" filename="mono_s.fnt" antialias="false"/>
+    <font id="MonoL" filename="mono_l.fnt" antialias="false"/>
+</fonts>
