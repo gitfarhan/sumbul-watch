@@ -2,7 +2,7 @@
 
 - Admin page (/) : PIN-protected; log in to Claude, set the poll interval, see/rotate the watch key.
 - Watch API (/api/usage) : small cached JSON, protected by the relay key.
-- A background loop polls Claude every `poll_minutes` and refreshes the OAuth token.
+- A background loop polls Claude every `POLL_MINUTES` and refreshes the OAuth token.
 """
 
 from __future__ import annotations
@@ -35,6 +35,9 @@ LOGIN_TEMPLATE = (TEMPLATES / "login.html").read_text()
 # When the watch asks and the cached data is older than this, fetch fresh data first.
 # This also caps on-demand Claude requests at one per USAGE_MAX_AGE seconds.
 USAGE_MAX_AGE = int(os.environ.get("USAGE_MAX_AGE", "60"))
+
+# Scheduled poll interval in minutes (admin page freshness), from POLL_MINUTES in .env.
+POLL_MINUTES = min(max(int(os.environ.get("POLL_MINUTES", "15")), 1), 120)
 
 _poll_now = asyncio.Event()
 _refresh_lock = asyncio.Lock()
@@ -103,7 +106,7 @@ async def _poll() -> None:
 async def poll_loop() -> None:
     while True:
         await poll_once()
-        minutes = max(1, int(store.load()["settings"]["poll_minutes"]))
+        minutes = POLL_MINUTES
         try:
             await asyncio.wait_for(_poll_now.wait(), timeout=minutes * 60)
         except asyncio.TimeoutError:
@@ -263,7 +266,6 @@ async def index(request: Request) -> HTMLResponse:
     page = (
         TEMPLATE.replace("{{login}}", login_html)
         .replace("{{usage}}", usage_html + err_html)
-        .replace("{{poll}}", str(s["settings"]["poll_minutes"]))
         .replace("{{relay_url}}", html.escape(base))
         .replace("{{relay_key}}", html.escape(s["relay_key"]))
     )
@@ -302,15 +304,6 @@ async def login_complete(code: str = Form(...)) -> RedirectResponse:
 @app.post("/logout", dependencies=[Depends(admin)])
 async def logout() -> RedirectResponse:
     store.update(oauth=None, usage=None, pending_login=None, login_error=None, last_error=None)
-    return RedirectResponse("/", status_code=303)
-
-
-@app.post("/settings", dependencies=[Depends(admin)])
-async def save_settings(poll_minutes: int = Form(...)) -> RedirectResponse:
-    s = store.load()
-    s["settings"]["poll_minutes"] = min(max(poll_minutes, 5), 120)
-    store.save(s)
-    _poll_now.set()
     return RedirectResponse("/", status_code=303)
 
 

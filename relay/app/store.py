@@ -12,9 +12,7 @@ from typing import Any
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 STATE_FILE = DATA_DIR / "state.json"
 
-DEFAULT_SETTINGS: dict[str, Any] = {
-    "poll_minutes": 15,
-}
+DEFAULT_SETTINGS: dict[str, Any] = {}
 
 _lock = threading.Lock()
 

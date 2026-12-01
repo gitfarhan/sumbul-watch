@@ -12,7 +12,7 @@ relay/  FastAPI service (Docker): holds the Claude OAuth token, polls usage, ser
 README.md full setup/build/deploy guide written for coding agents — keep it in sync with code changes
 ```
 
-Data flow: relay fetches `GET https://api.anthropic.com/api/oauth/usage` (undocumented Claude Code endpoint, needs an OAuth token with `user:profile` scope) on watch requests when the cache is older than `USAGE_MAX_AGE` (60 s, one shared fetch, failures not retried within that window) and on a `poll_minutes` schedule, normalizes it to `{ok, updated, session:{pct,reset}, weekly:{pct,reset}}` (epoch seconds), and caches it. The watch calls `<relayUrl>/api/usage` with header `X-Relay-Key` through the phone (Garmin Connect). The watch never holds Claude credentials.
+Data flow: relay fetches `GET https://api.anthropic.com/api/oauth/usage` (undocumented Claude Code endpoint, needs an OAuth token with `user:profile` scope) on watch requests when the cache is older than `USAGE_MAX_AGE` (60 s, one shared fetch, failures not retried within that window) and on a `POLL_MINUTES` schedule (relay `.env`), normalizes it to `{ok, updated, session:{pct,reset}, weekly:{pct,reset}}` (epoch seconds), and caches it. The watch calls `<relayUrl>/api/usage` with header `X-Relay-Key` through the phone (Garmin Connect). The watch never holds Claude credentials.
 
 Why a relay: a `claude setup-token` token lacks `user:profile` (403), and Claude Code's own token can't be shared because refresh tokens rotate. The relay does its own PKCE login (Claude Code's client ID, manual code-paste redirect); constants are in `relay/app/claude.py` and overridable via env.
 
@@ -43,5 +43,5 @@ cp .env.example .env && docker compose up -d --build                            
 - Background process memory on fr170 is 64 KB: keep `(:background)` code small. Watch faces can't take button input or make foreground web requests; all fetching happens in `UsageServiceDelegate`.
 - Design: black/white only, monospace bitmap fonts (`resources/fonts`, generated from JetBrains Mono by `watch/tools/make_font.py`), straight segmented bars. Time/date use the same small font as labels so the usage bars stay the focus. All UI text is English.
 - fr170 is AMOLED: in sleep with `requiresBurnInProtection`, `FaceView.drawAlwaysOn` draws only a few shifted text lines.
-- Background temporal events can't be more frequent than 5 minutes (`REFRESH_SECONDS` in `ClaudeUsageApp.mc`).
+- Background temporal events can't be more frequent than 5 minutes (`REFRESH_MINUTES` in the repo-root `.env`, baked into the `refreshMinutes` property by `build_sideload.sh`; default in `ClaudeUsageApp.mc`).
 - State (tokens, relay key, settings) lives in `$DATA_DIR/state.json` (mode 600). Don't log tokens.

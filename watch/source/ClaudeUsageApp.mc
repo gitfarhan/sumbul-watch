@@ -5,8 +5,9 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-//! Background refresh interval. Garmin's minimum is 5 minutes.
-const REFRESH_SECONDS = 15 * 60;
+//! Background refresh interval in minutes, baked in at build time from REFRESH_MINUTES in .env
+//! (see watch/tools/build_sideload.sh). Garmin's minimum is 5 minutes.
+const DEFAULT_REFRESH_MINUTES = 15;
 
 (:background)
 class ClaudeUsageApp extends Application.AppBase {
@@ -36,11 +37,20 @@ class ClaudeUsageApp extends Application.AppBase {
         WatchUi.requestUpdate();
     }
 
+    function refreshSeconds() as Number {
+        var minutes = Application.Properties.getValue("refreshMinutes");
+        if (!(minutes instanceof Number) || minutes < 5) {
+            minutes = DEFAULT_REFRESH_MINUTES;
+        }
+        return (minutes as Number) * 60;
+    }
+
     function ensureSchedule() as Void {
+        var seconds = refreshSeconds();
         var registered = Background.getTemporalEventRegisteredTime();
         if (registered == null || !(registered instanceof Time.Duration)
-            || (registered as Time.Duration).value() != REFRESH_SECONDS) {
-            Background.registerForTemporalEvent(new Time.Duration(REFRESH_SECONDS));
+            || (registered as Time.Duration).value() != seconds) {
+            Background.registerForTemporalEvent(new Time.Duration(seconds));
         }
     }
 }
