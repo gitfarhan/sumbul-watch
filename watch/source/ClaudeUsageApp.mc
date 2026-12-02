@@ -18,7 +18,7 @@ class ClaudeUsageApp extends Application.AppBase {
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
         ensureSchedule();
-        return [new FaceView()];
+        return [new FaceView(), new FaceDelegate()];
     }
 
     function getServiceDelegate() as [System.ServiceDelegate] {

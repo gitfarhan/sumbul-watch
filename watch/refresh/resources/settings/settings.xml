@@ -1,0 +1,8 @@
+<settings>
+    <setting propertyKey="@Properties.relayUrl" title="@Strings.RelayUrlTitle">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+    <setting propertyKey="@Properties.relayKey" title="@Strings.RelayKeyTitle">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+</settings>

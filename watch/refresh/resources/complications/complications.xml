@@ -1,0 +1,5 @@
+<complications>
+    <!-- Private: only apps signed with the same developer key (the Sumbul Watch face) can read it.
+         Keep id and longLabel in sync with UsageLink.COMPLICATION_ID / LONG_LABEL. -->
+    <complication id="0" access="private" longLabel="@Strings.LinkLabel" shortLabel="@Strings.LinkShort" icon="@Drawables.LinkIcon"/>
+</complications>

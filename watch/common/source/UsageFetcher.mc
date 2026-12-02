@@ -1,11 +1,10 @@
 import Toybox.Application;
 import Toybox.Application.Properties;
-import Toybox.Background;
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.System;
 
-//! Calls the relay's /api/usage. Used by both the background service and the open app.
+//! Calls the relay's /api/usage. Shared by the face's background service and the Sumbul Refresh app.
 //! The callback always gets a Dictionary: the relay response, or {"ok"=>false,"err"=>...}.
 (:background)
 class UsageFetcher {
@@ -53,23 +52,5 @@ class UsageFetcher {
         } else {
             _callback.invoke({"ok" => false, "err" => "net " + code});
         }
-    }
-}
-
-(:background)
-class UsageServiceDelegate extends System.ServiceDelegate {
-    private var _fetcher as UsageFetcher?;
-
-    function initialize() {
-        ServiceDelegate.initialize();
-    }
-
-    function onTemporalEvent() as Void {
-        _fetcher = new UsageFetcher(method(:onData));
-        (_fetcher as UsageFetcher).start();
-    }
-
-    function onData(data as Dictionary) as Void {
-        Background.exit(data);
     }
 }

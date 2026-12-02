@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build a sideload .prg with the relay URL and key baked in as default settings.
+# Build the sideload .prg files (Sumbul Watch face + Sumbul Refresh app) with the relay URL
+# and key baked in as default settings.
 # Sideloaded apps usually can't be configured from Garmin Connect, so the values are
 # compiled into the build. The repo's properties.xml stays empty.
 #
@@ -56,21 +57,33 @@ MONKEYC="$(command -v monkeyc || echo "${SDK}bin/monkeyc")"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-cp -R "$HERE"/manifest.xml "$HERE"/monkey.jungle "$HERE"/source "$HERE"/resources "$WORK"/
+# Copy the whole watch/ tree (face, refresh app, common code) so relative jungle paths still work.
+(cd "$HERE" && tar --exclude ./bin -cf - .) | (cd "$WORK" && tar -xf -)
+mkdir -p "$HERE/bin"
 
 # XML-escape the values.
 esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
-cat > "$WORK/resources/settings/properties.xml" <<EOF
+
+# props <properties.xml> [extra lines]: relay URL/key baked in; the repo copies stay empty.
+props() {
+    cat > "$1" <<EOF
 <properties>
     <property id="relayUrl" type="string">$(esc "$RELAY_URL")</property>
     <property id="relayKey" type="string">$(esc "$RELAY_KEY")</property>
-    <property id="refreshMinutes" type="number">$REFRESH_MINUTES</property>
-</properties>
+${2:-}</properties>
 EOF
+}
+props "$WORK/resources/settings/properties.xml" \
+    "    <property id=\"refreshMinutes\" type=\"number\">$REFRESH_MINUTES</property>
+"
+props "$WORK/refresh/resources/settings/properties.xml"
 
-mkdir -p "$HERE/bin"
 (cd "$WORK" && "$MONKEYC" -f monkey.jungle -d "$DEVICE" -o "$HERE/bin/ClaudeUsage.prg" -y "$KEY_FILE" -l 2)
-echo "Built $HERE/bin/ClaudeUsage.prg for $DEVICE"
+(cd "$WORK/refresh" && "$MONKEYC" -f monkey.jungle -d "$DEVICE" -o "$HERE/bin/SumbulRefresh.prg" -y "$KEY_FILE" -l 2)
+
+echo "Built for $DEVICE:"
+echo "  $HERE/bin/ClaudeUsage.prg    Sumbul Watch (watch face)"
+echo "  $HERE/bin/SumbulRefresh.prg  Sumbul Refresh (app; hold the face's mascot to open it)"
 echo "  relay URL: $RELAY_URL"
 echo "  refresh:   every $REFRESH_MINUTES min"
-echo "  relay key: ${RELAY_KEY:0:4}… (baked in: don't share or commit the .prg)"
+echo "  relay key: ${RELAY_KEY:0:4}… (baked in: don't share or commit the .prg files)"

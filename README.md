@@ -43,11 +43,15 @@ relay/                      FastAPI service, runs in Docker
   app/templates/            admin and login pages
   Dockerfile, docker-compose.yml, requirements.txt
   .env.example              relay config (copy to relay/.env)
-watch/                      Connect IQ watch face (Monkey C)
-  manifest.xml              app type "watchface", target devices, permissions
-  source/                   FaceView (drawing), UsageFetcher (background HTTP), UsageStore, Ui helpers
-  resources/                strings, settings, bitmap fonts (JetBrains Mono, OFL), launcher icon
-  tools/build_sideload.sh   build a .prg with relay URL + key baked in (reads ../.env)
+watch/                      Connect IQ apps (Monkey C)
+  manifest.xml              Sumbul Watch: app type "watchface", target devices, permissions
+  source/                   face only: FaceView (drawing), FaceDelegate (hold mascot, reads the refresh link),
+                            background service delegate
+  resources/                face strings, settings, launcher icon
+  refresh/                  Sumbul Refresh: app type "watch-app" with a REFRESH button (own manifest + jungle)
+  common/source/            shared by both: UsageFetcher (HTTP), UsageStore, UsageLink (complication codec), Ui
+  common/resources/fonts/   bitmap fonts (JetBrains Mono, OFL)
+  tools/build_sideload.sh   build both .prg files with relay URL + key baked in (reads ../.env)
   tools/make_font.py        regenerate the bitmap fonts from a TTF
 .env.example                watch build config (copy to .env at repo root)
 CLAUDE.md                   short developer notes
@@ -196,20 +200,30 @@ watch/tools/build_sideload.sh            # default device: fr170
 watch/tools/build_sideload.sh fenix8pro47mm   # any device listed in manifest.xml
 ```
 
-Output: `watch/bin/ClaudeUsage.prg`. It is git-ignored and **contains the relay key**, so don't share it. The committed `watch/resources/settings/properties.xml` stays empty.
+Output, both git-ignored and both **containing the relay key** (don't share them). The committed `properties.xml` files stay empty.
+
+| File | App | Type |
+|---|---|---|
+| `watch/bin/ClaudeUsage.prg` | Sumbul Watch | watch face |
+| `watch/bin/SumbulRefresh.prg` | Sumbul Refresh | watch app (optional, for manual refresh) |
 
 The script finds `monkeyc` on `PATH`, or else in the SDK selected in SDK Manager (`~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg` on macOS). Plain build without baked settings:
 
 ```bash
 cd watch
 monkeyc -f monkey.jungle -d fr170 -o bin/ClaudeUsage.prg -y ~/.garmin/developer_key.der -l 2
+cd refresh
+monkeyc -f monkey.jungle -d fr170 -o ../bin/SumbulRefresh.prg -y ~/.garmin/developer_key.der -l 2
 ```
+
+Both apps must be signed with the **same developer key**: the refresh app publishes its data as a `private` complication, which only apps with the same key can read.
 
 ### 6.4 Optional: try it in the simulator
 
 ```bash
 connectiq &                                   # start the simulator; wait until the watch image renders
 monkeydo watch/bin/ClaudeUsage.prg fr170
+monkeydo watch/bin/SumbulRefresh.prg fr170    # the refresh app; click REFRESH
 ```
 
 - In the simulator menu, untick **Settings → Use Device HTTPS Requirements** if you point it at a local `http://` relay.
@@ -220,10 +234,12 @@ monkeydo watch/bin/ClaudeUsage.prg fr170
 
 1. On the watch: **Settings → System → USB Mode → MTP**. In "Garmin" USB mode the watch shows up as a vendor-specific device and MTP tools see nothing.
 2. Connect the watch by USB. Quit anything else that grabs USB devices: Garmin Express, Android File Transfer, the Connect IQ simulator, and Preview/Image Capture.
-3. With OpenMTP (Kalam mode), open `GARMIN/Apps` on the watch and copy `watch/bin/ClaudeUsage.prg` into it. Replace the file if it already exists.
+3. With OpenMTP (Kalam mode), open `GARMIN/Apps` on the watch and copy `watch/bin/ClaudeUsage.prg` and `watch/bin/SumbulRefresh.prg` into it. Replace files that already exist.
 4. **Unplug the watch.** It installs new apps after disconnecting. If the face doesn't show up, restart the watch.
 5. On the watch: long-press UP → **Watch Face** → select **Sumbul Watch**.
 6. Keep the phone paired with Garmin Connect running. On iOS, allow Background App Refresh for Garmin Connect.
+
+Manual refresh: **hold the mascot** on the face to open Sumbul Refresh, then tap **REFRESH** (or press START). The relay fetches fresh numbers, the app returns to the face, and the footer reads `UPDATED NOW`. The button allows one press per 60 s (it shows `WAIT 42S` meanwhile), and the relay itself caps Claude calls at one per `USAGE_MAX_AGE`. Sumbul Refresh is also in the app list. Open it once after installing so the face can find it.
 
 The face first shows `WAITING FOR DATA`. Data arrives within 15 minutes (the background interval). Then the footer reads `UPDATED xM AGO`: the age of the numbers when the watch last fetched them plus the time since. Errors appear in the footer as `! ...`.
 
@@ -256,6 +272,7 @@ Run these in `relay/`:
 | Watch: `! PHONE NOT CONNECTED` | The watch isn't connected to the phone over Bluetooth. |
 | Watch: `! FAILED: NET -xxx` | Connect IQ network error. Check the phone can open `/healthz` on the same network (DNS), Cloudflare bot protection, and the phone's connectivity. |
 | Watch stuck on `WAITING FOR DATA` | No background run has succeeded yet. Wait 15 min with the phone connected. |
+| Holding the mascot does nothing | Sumbul Refresh isn't installed, wasn't signed with the same developer key, or has never run: open it once from the app list. The face looks for it at start, so switch faces or restart afterwards. |
 | Face not in the watch face list | Unplug, then restart the watch. Check `GARMIN/Apps/LOGS/CIQ_LOG.YML` for errors. Make sure the build targets your device id and the `.prg` sits directly in `GARMIN/Apps`. |
 | OpenMTP doesn't see the watch | Set USB Mode to MTP on the watch, quit other USB apps (step 7.2), and replug. |
 | Admin: `Login failed ... invalid_grant` | The code came from an older login link or was already used. Click **Start over** and use the new link. |
@@ -316,13 +333,14 @@ Overridable via env (`relay/app/claude.py`):
 
 - Black and white only. Monospace bitmap fonts (JetBrains Mono, rasterized without anti-aliasing by `watch/tools/make_font.py`). Straight segmented bars. A pixel mascot in place of a title.
 - Time and date use the same small font as every other label, so the usage bars stay the focal point.
+- Hold to launch: `FaceDelegate.onPress` (touch devices, API 4.2+) checks the mascot area and calls `Complications.exitTo` on Sumbul Refresh's complication. Connect IQ apps can't share storage, so the refresh app publishes the snapshot as its complication value (`UsageLink`: `v1,<updated>,<s pct>,<s reset>,<w pct>,<w reset>`) and the face subscribes to it, keeping whichever snapshot is newer.
 - AMOLED always-on mode (`requiresBurnInProtection`): only a few text lines, shifted every minute.
 - All UI text is English.
 
 ### Adding a device
 
 1. Install the device in SDK Manager.
-2. Add `<iq:product id="DEVICE_ID"/>` to `watch/manifest.xml`. Device ids are the folder names under `~/Library/Application Support/Garmin/ConnectIQ/Devices/`.
+2. Add `<iq:product id="DEVICE_ID"/>` to `watch/manifest.xml` and `watch/refresh/manifest.xml` (the refresh app needs API 4.2+; hold-to-launch needs a touchscreen). Device ids are the folder names under `~/Library/Application Support/Garmin/ConnectIQ/Devices/`.
 3. Build with `watch/tools/build_sideload.sh DEVICE_ID`.
 
 The layout scales with screen size, but it is tuned for 390×390 round screens. Check other shapes in the simulator.
@@ -330,11 +348,11 @@ The layout scales with screen size, but it is tuned for 390×390 round screens. 
 ### Regenerating fonts
 
 ```bash
-uv run --with pillow python watch/tools/make_font.py JetBrainsMono-Bold.ttf 22 watch/resources/fonts/mono_s " %-./0123456789:?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_|>!"
-uv run --with pillow python watch/tools/make_font.py JetBrainsMono-ExtraBold.ttf 44 watch/resources/fonts/mono_l " %0123456789-"
+uv run --with pillow python watch/tools/make_font.py JetBrainsMono-Bold.ttf 22 watch/common/resources/fonts/mono_s " %-./0123456789:?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_|>!"
+uv run --with pillow python watch/tools/make_font.py JetBrainsMono-ExtraBold.ttf 44 watch/common/resources/fonts/mono_l " %0123456789-"
 ```
 
 ## License notes
 
-- Fonts: JetBrains Mono, SIL Open Font License 1.1 (`watch/resources/fonts/JetBrainsMono-OFL.txt`).
+- Fonts: JetBrains Mono, SIL Open Font License 1.1 (`watch/common/resources/fonts/JetBrainsMono-OFL.txt`).
 - "Claude" is a trademark of Anthropic. This project is unofficial and not affiliated with Anthropic or Garmin. The pixel mascot is a fan-made drawing; replace it before publishing to the Connect IQ Store.
